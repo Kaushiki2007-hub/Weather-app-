@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Interactive Weather Animation</title>
+  <style>
+    /* Basic reset and full screen */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+      color: white;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background-size: cover;
+      background-position: center;
+      transition: background-image 1s ease-in-out;
+    }
+
+    /* Container for animations */
+    .animation-container {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 10;
+    }
+
+    /* Rain drops */
+    .rain-drop {
+      position: absolute;
+      bottom: 100%;
+      width: 2px;
+      height: 15px;
+      background: rgba(162, 200, 230, 0.8);
+      opacity: 0.6;
+      border-radius: 50%;
+      animation-name: fall;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+    }
+
+    @keyframes fall {
+      to {
+        transform: translateY(110vh);
+        opacity: 0;
+      }
+    }
+
+    /* Snow flakes */
+    .snow-flake {
+      position: absolute;
+      top: -10px;
+      width: 8px;
+      height: 8px;
+      background: white;
+      border-radius: 50%;
+      opacity: 0.9;
+      filter: drop-shadow(0 0 2px #eef);
+      animation-name: fall-snow;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+    }
+
+    @keyframes fall-snow {
+      to {
+        transform: translateY(110vh) translateX(30px);
+        opacity: 0;
+      }
+    }
+
+    /* Sun rays - subtle flickering circles */
+    .sun-ray {
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 100px;
+      height: 100px;
+      margin: -50px 0 0 -50px;
+      border-radius: 50%;
+      box-shadow:
+        0 0 30px 15px rgba(255, 255, 150, 0.3),
+        0 0 60px 30px rgba(255, 255, 100, 0.2);
+      animation: flicker 3s infinite alternate ease-in-out;
+      pointer-events: none;
+    }
+
+    @keyframes flicker {
+      0% { box-shadow:
+        0 0 30px 15px rgba(255, 255, 150, 0.3),
+        0 0 60px 30px rgba(255, 255, 100, 0.2);}
+      100% { box-shadow:
+        0 0 40px 20px rgba(255, 255, 180, 0.5),
+        0 0 70px 40px rgba(255, 255, 140, 0.3);}
+    }
+
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="animation-container" id="animation-container"></div>
+  </div>
+
+  <script>
+    // Map weather_main to background images
+    const backgroundImages = {
+      Clear: "/static/sunny.jpg",
+      Rain: "/static/rainy.jpg",
+      Drizzle: "/static/drizzle.jpg",
+      Thunderstorm: "/static/thunderstorm.jpg",
+      Snow: "/static/snow.jpg",
+      Clouds: "/static/cloudy.jpg",
+      Mist: "/static/mist.jpg",
+      Haze: "/static/haze.jpg",
+      Smoke: "/static/smoke.jpg",
+      Default: "/static/background.jpg"
+    };
+
+    // Mock weather_main for demo (change this value to test)
+    let weather_main = "Clouds"; // Try Clear, Snow, Rain, Clouds etc.
+
+    const app = document.getElementById('app');
+    const animContainer = document.getElementById('animation-container');
+
+    // Set background image based on weather_main
+    app.style.backgroundImage = `url('${backgroundImages[weather_main] || backgroundImages.Default}')`;
+
+    // Clear animation container
+    animContainer.innerHTML = '';
+
+    function createRainDrop() {
+      const drop = document.createElement('div');
+      drop.classList.add('rain-drop');
+      drop.style.left = Math.random() * 100 + 'vw';
+      drop.style.animationDuration = (0.5 + Math.random() * 0.7) + 's';
+      drop.style.animationDelay = (Math.random() * 2) + 's';
+      animContainer.appendChild(drop);
+
+      drop.addEventListener('animationend', () => drop.remove());
+    }
+
+    function createSnowFlake() {
+      const flake = document.createElement('div');
+      flake.classList.add('snow-flake');
+      flake.style.left = Math.random() * 100 + 'vw';
+      flake.style.animationDuration = (5 + Math.random() * 5) + 's';
+      flake.style.animationDelay = (Math.random() * 5) + 's';
+      animContainer.appendChild(flake);
+
+      flake.addEventListener('animationend', () => flake.remove());
+    }
+
+    function createSunRays() {
+      const sunRay = document.createElement('div');
+      sunRay.classList.add('sun-ray');
+      animContainer.appendChild(sunRay);
+    }
+
+    // Run animation based on weather_main
+    if (weather_main === "Rain" || weather_main === "Drizzle" || weather_main === "Thunderstorm") {
+      // Continuously create rain drops
+      setInterval(createRainDrop, 100);
+    } else if (weather_main === "Snow") {
+      setInterval(createSnowFlake, 500);
+    } else if (weather_main === "Clear") {
+      createSunRays();
+    } else {
+      // No animation for other weather types
+    }
+
+  </script>
+</body>
+</html>

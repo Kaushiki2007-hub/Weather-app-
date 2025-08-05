@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script type="module" src="weatherAnimations.js"></script>
+
   <meta charset="UTF-8" />
   <title>🌦️ Weather App</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -350,10 +352,42 @@
   gap: 12px;
   flex: 1;
 }
+.weather-overlay {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none; /* so clicks go through */
+  overflow: hidden;
+  z-index: 0; /* behind main layout */
+}
+
+.raindrop {
+  position: absolute;
+  top: -10px;
+  width: 2px;
+  height: 15px;
+  background: lightblue;
+  opacity: 0.6;
+  border-radius: 50%;
+  animation-name: fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes fall {
+  to {
+    transform: translateY(100vh);
+    opacity: 0;
+  }
+}
 
   </style>
 </head>
 <body>
+
+        <div class="weather-overlay"></div>
+
   <div class="main-layout">
     <div class="left-panel">
       <h1 id="greeting">🌤️ Weather App</h1>
@@ -426,7 +460,32 @@
       ></canvas>
     </div>
   </div>
+        <script type="module">
+  import {
+    createRainDrops,
+    createSnowflakes,
+    createLightningEffect,
+    createSunAnimation,
+    removeAllEffects
+  } from "/static/js/weather_animation.js";
+
+  window.addEventListener("DOMContentLoaded", () => {
+    createRainDrops(50);
+    createSnowflakes(50);
+    createLightningEffect();
+    createSunAnimation();
+    removeAllEffects();
+  });
+
+  window.createRainDrops = createRainDrops;
+  window.createSnowflakes = createSnowflakes;
+  window.createLightningEffect = createLightningEffect;
+  window.createSunAnimation = createSunAnimation;
+  window.removeAllEffects = removeAllEffects;
+</script>
+
   <script>
+
     function scrollForecast(direction) {
   const container = document.getElementById("forecast");
   const cardWidth = container.querySelector(".forecast-card")?.offsetWidth || 150;
@@ -536,6 +595,29 @@
         forecastContainer.appendChild(card);
       }
     }
+    function updateWeatherEffects(weatherMain) {
+  switch (weatherMain) {
+    case 'Rain':
+    case 'Drizzle':
+      createRainDrops(70);
+      break;
+    case 'Snow':
+      createSnowflakes(50);
+      break;
+    case 'Thunderstorm':
+      createLightningEffect();
+      createRainDrops(40);
+      break;
+    case 'Clear':
+      removeAllEffects();
+      createSunAnimation();
+      break;
+    default:
+<!--      removeAllEffects();-->
+      break;
+  }
+}
+
 
     async function getWeather() {
       const city = cityInput.value.trim();
@@ -612,6 +694,8 @@
         document.body.style.backgroundImage = `url('${bgImage}')`;
 
         getForecast(city);
+                updateWeatherEffects(weatherMain)
+
       } catch (error) {
         result.innerHTML = `<p class="error">⚠️ ${error.message}</p>`;
         detailedInfo.innerHTML = "";
@@ -623,6 +707,7 @@
         }
         setBackground("Default");
       }
+
     }
 
     let chartInstance = null;  // keep chart instance global for cleanup
@@ -844,6 +929,7 @@
     // Initial load
     updateGreeting();
     getWeather();
+
   </script>
 </body>
 </html>
