@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <meta charset="UTF-8">
+  <title>🌦️ Weather App</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-image: url('/static/background.jpg');
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      background-attachment: fixed;
+      font-family: 'Poppins', sans-serif;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: start;
+      color: white;
+      position: relative;
+      transition: background-image 0.5s ease-in-out;
+      padding-top: 40px;
+      padding-bottom: 40px;
+    }
+
+    body::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 0;
+    }
+
+    /* New: layout container holding left + right panels */
+    .main-layout {
+      display: flex;
+      flex-direction: row;
+      gap: 30px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 1100px;
+      width: 100%;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Left panel (main weather card) */
+    .left-panel {
+      flex: 1 1 480px;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      border-radius: 20px;
+      padding: 40px 30px;
+      box-shadow: 0 10px 35px rgba(0,0,0,0.5);
+      animation: slideIn 1s ease-out;
+      text-align: center;
+    }
+
+    /* Right panel (forecast + chart) */
+    .right-panel {
+      flex: 1 1 580px;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      border-radius: 20px;
+      padding: 30px 25px;
+      box-shadow: 0 10px 35px rgba(0,0,0,0.4);
+      color: white;
+      font-size: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 300px;
+      max-width: 600px;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(40px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    h1 {
+      font-size: 30px;
+      margin-bottom: 25px;
+      font-weight: 600;
+    }
+
+    input {
+      width: 70%;
+      padding: 12px 15px;
+      font-size: 16px;
+      border-radius: 10px;
+      border: none;
+      margin-bottom: 15px;
+      outline: none;
+    }
+
+    input:focus {
+      box-shadow: 0 0 8px rgba(0, 242, 254, 0.7);
+    }
+
+    button {
+      padding: 12px 20px;
+      font-size: 16px;
+      font-weight: 500;
+      border-radius: 10px;
+      background: linear-gradient(to right, #00f2fe, #4facfe);
+      border: none;
+      color: white;
+      cursor: pointer;
+      transition: transform 0.2s ease, background 0.3s ease;
+    }
+
+    button:hover {
+      transform: scale(1.05);
+      background: linear-gradient(to right, #4facfe, #00f2fe);
+    }
+
+    #result {
+      margin-top: 25px;
+      font-size: 17px;
+      line-height: 1.6;
+    }
+
+    .weather-icon {
+      width: 80px;
+      margin: 10px 0;
+    }
+
+    .loading {
+      font-style: italic;
+      color: #ddd;
+    }
+
+    .error {
+      color: #ff6b6b;
+      font-weight: 600;
+    }
+
+    /* Forecast container inside right panel */
+    .forecast-container {
+      display: flex;
+      overflow-x: auto;
+      margin-top: 10px;
+      padding-bottom: 10px;
+      gap: 12px;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .forecast-card {
+      min-width: 110px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+      flex-shrink: 0;
+      backdrop-filter: blur(10px);
+      color: white;
+      font-size: 14px;
+      user-select: none;
+    }
+
+    .forecast-card img {
+      width: 50px;
+    }
+
+      .skeleton {
+    background: linear-gradient(90deg, #ccc 25%, #e0e0e0 50%, #ccc 75%);
+    background-size: 200% 100%;
+    animation: loading 1.2s infinite linear;
+    border-radius: 10px;
+    }
+
+    @keyframes loading {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+    }
+
+    canvas {
+      margin-top: 30px;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 12px;
+      padding: 10px;
+      width: 100% !important;
+      max-width: 560px;
+      height: 220px !important;
+    }
+
+    @media (max-width: 900px) {
+      .main-layout {
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .left-panel,
+      .right-panel {
+        width: 90%;
+        max-width: 480px;
+      }
+
+      canvas {
+        height: 180px !important;
+      }
+    }
+
+    @media (max-width: 480px) {
+      h1 {
+        font-size: 26px;
+      }
+
+      input, button {
+        width: 100%;
+        margin-bottom: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="main-layout">
+  <div class="left-panel">
+    <h1>🌤️ Weather App</h1>
+    <input id="city" type="text" placeholder="Search city..." value="Ambala">
+    <br>
+    <button onclick="getWeather()">Get Weather</button>
+
+
+    <div id="result"></div>
+    <div id="detailed-info" style="margin-top:20px; font-size: 15px; line-height: 1.5;"></div>
+    <div id="weather-tips" style="margin-top:15px; font-style: italic; font-weight: 600;"></div>
+
+  </div>
+
+  <div class="right-panel">
+    <h3>📅 Next 24 Hours Forecast</h3>
+    <div id="forecast" class="forecast-container"></div>
+
+    <canvas id="tempChart" width="400" height="220"></canvas>
+  </div>
+</div>
+<script>
+  const backgroundImages = {
+    Clear: "/static/sunny.jpg",
+    Rain: "/static/rainy.jpg",
+    Drizzle: "/static/drizzle.jpg",
+    Thunderstorm: "/static/thunderstorm.jpg",
+    Snow: "/static/snow.jpg",
+    Clouds: "/static/cloudy.jpg",
+    Mist: "/static/mist.jpg",
+    Haze: "/static/haze.jpg",
+    Smoke: "/static/smoke.jpg",
+    Default: "/static/background.jpg"
+  };
+
+  let chartInstance = null;
+
+  async function getWeather() {
+    const city = document.getElementById('city').value.trim();
+    const result = document.getElementById('result');
+
+    if (!city) {
+      result.innerHTML = `<p class="error">❗ Please enter a city name.</p>`;
+      return;
+    }
+
+    result.innerHTML = `<p class="loading">⏳ Fetching weather for <strong>${city}</strong>...</p>`;
+
+    try {
+      const res = await fetch(`/weather?city=${city}&_=${Date.now()}`);
+      const data = await res.json();
+
+      if (data.error) {
+        result.innerHTML = `<p class="error">❌ ${data.error}: ${data.details}</p>`;
+      } else {
+        const iconUrl = `https://openweathermap.org/img/wn/${data.icon || '01d'}@2x.png`;
+
+        result.innerHTML = `
+          <h2>${data.city}</h2>
+          <img src="${iconUrl}" class="weather-icon" alt="Weather icon">
+          <p><strong>${data.weather_description}</strong></p>
+          <p>🌡️ Temp: ${data.temperature}°C</p>
+          <p>💧 Humidity: ${data.humidity}%</p>
+          <p>🌬️ Wind: ${data.wind_speed} m/s (${data.wind_direction})</p>
+        `;
+
+        const sunrise = new Date(data.sunrise * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const sunset = new Date(data.sunset * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const visibilityKm = (data.visibility / 1000).toFixed(1);
+
+        document.getElementById('detailed-info').innerHTML = `
+          <p>🌅 Sunrise: ${sunrise} | 🌇 Sunset: ${sunset}</p>
+          <p>📈 Pressure: ${data.pressure} hPa</p>
+          <p>👁️ Visibility: ${visibilityKm} km</p>
+          <p>☁️ Cloud Cover: ${data.cloud_coverage}%</p>
+        `;
+
+        // Weather tips
+        let tips = [];
+        const lowerWeather = data.weather.toLowerCase();
+
+        if (lowerWeather.includes('rain') || lowerWeather.includes('drizzle')) tips.push("☔ Carry an umbrella.");
+        if (data.temperature >= 30) tips.push("🔥 Stay hydrated, it's hot outside.");
+        if (data.wind_speed > 10) tips.push("💨 It's windy, secure loose items.");
+        if (lowerWeather.includes('snow')) tips.push("❄️ Dress warmly and drive carefully.");
+        if (data.cloud_coverage > 85) tips.push("🌥️ Mostly cloudy — sun may hide today.");
+        if (tips.length === 0) tips.push("🌤️ Have a great day!");
+
+        document.getElementById('weather-tips').innerHTML = tips.join(' ');
+
+        const weatherMain = data.weather || 'Default';
+        const bgImage = backgroundImages[weatherMain] || backgroundImages["Default"];
+        document.body.style.backgroundImage = `url('${bgImage}')`;
+
+        getForecast(city); // fetch forecast + chart
+      }
+    } catch (error) {
+      console.error(error);
+      result.innerHTML = `<p class="error">⚠️ Error fetching weather. Try again later.</p>`;
+    }
+  }
+
+  async function getForecast(city) {
+    const forecastContainer = document.getElementById('forecast');
+    forecastContainer.innerHTML = '⏳ Loading forecast...';
+
+    const chartCanvas = document.getElementById('tempChart');
+    const ctx = chartCanvas.getContext('2d');
+    const labels = [];
+    const temps = [];
+
+    try {
+      const res = await fetch(`/forecast?city=${city}&_=${Date.now()}`);
+      const data = await res.json();
+
+      if (data.error) {
+        forecastContainer.innerHTML = `<p class="error">❌ ${data.error}: ${data.details}</p>`;
+        return;
+      }
+
+      let cards = '';
+      data.forecast.forEach(item => {
+        const time = new Date(item.dt * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const iconUrl = `https://openweathermap.org/img/wn/${item.weather[0].icon}@2x.png`;
+
+        labels.push(time);
+        temps.push(item.main.temp);
+
+        cards += `
+          <div class="forecast-card">
+            <div><strong>${time}</strong></div>
+            <img src="${iconUrl}" alt="icon">
+            <div>${item.main.temp.toFixed(1)}°C</div>
+            <div>${item.weather[0].main}</div>
+          </div>
+        `;
+      });
+
+      forecastContainer.innerHTML = cards;
+
+      if (chartInstance) chartInstance.destroy();
+
+      let gradientShift = 0;
+      const createGradient = () => {
+        const gradient = ctx.createLinearGradient(0, 0, 0, chartCanvas.height);
+        gradient.addColorStop(0, `rgba(0, 242, 254, ${0.5 + 0.3 * Math.sin(gradientShift * Math.PI * 2)})`);
+        gradient.addColorStop(1, `rgba(0, 0, 255, ${0.1 + 0.1 * Math.cos(gradientShift * Math.PI * 2)})`);
+        return gradient;
+      };
+
+      chartInstance = new Chart(chartCanvas, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: '🌡️ Temp (°C)',
+            data: temps,
+            backgroundColor: createGradient(),
+            borderColor: '#00f2fe',
+            borderWidth: 2,
+            fill: true,
+            tension: 0.4,
+            pointRadius: 3,
+            pointBackgroundColor: '#00f2fe'
+          }]
+        },
+        options: {
+          animation: {
+            duration: 1500,
+            easing: 'easeOutQuart'
+          },
+          responsive: true,
+          plugins: {
+            legend: { display: true },
+            tooltip: {
+              enabled: true,
+              mode: 'index',
+              intersect: false,
+              animation: {
+                duration: 300,
+                easing: 'easeOutQuad'
+              }
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: false,
+              title: { display: true, text: 'Temperature (°C)' }
+            },
+            x: {
+              title: { display: true, text: 'Time' }
+            }
+          }
+        }
+      });
+
+      function animateGradient() {
+        gradientShift += 0.005;
+        if (gradientShift > 1) gradientShift = 0;
+        chartInstance.data.datasets[0].backgroundColor = createGradient();
+        chartInstance.update('none');
+        requestAnimationFrame(animateGradient);
+      }
+
+      animateGradient();
+    } catch (err) {
+      console.error(err);
+      forecastContainer.innerHTML = `<p class="error">⚠️ Error loading forecast.</p>`;
+    }
+  }
+</script>
+
+
+</body>
+</html>
