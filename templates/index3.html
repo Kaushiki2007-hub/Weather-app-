@@ -312,14 +312,16 @@
         margin-bottom: 10px;
       }
     }
-    .forecast-wrapper {
+
+.forecast-wrapper,
+ai-forecast-wrapper {
   display: flex;
   align-items: center;
   width: 100%;
   position: relative;
 }
 
-.scroll-btn {
+.ai-scroll-btn,scroll-btn {
   background: rgba(255, 255, 255, 0.15);
   border: none;
   color: white;
@@ -331,20 +333,21 @@
   transition: background 0.3s;
 }
 
-.scroll-btn:hover {
+.ai-scroll-btn,scroll-btn:hover {
   background: rgba(255, 255, 255, 0.25);
 }
 
-.scroll-btn.left {
+.ai-scroll-btn.left,scroll-btn.left {
   margin-right: 5px;
 }
 
-.scroll-btn.right {
+.ai-scroll-btn.right,scroll-btn.right {
   margin-left: 5px;
 }
-
-.forecast-container {
+.forecast-container,
+.ai-forecast-container {
   display: flex;
+  flex-direction: row;
   overflow-x: auto;
   scroll-behavior: smooth;
   margin-top: 10px;
@@ -352,6 +355,7 @@
   gap: 12px;
   flex: 1;
 }
+
 .weather-overlay {
   position: fixed;
   top: 0; left: 0;
@@ -450,6 +454,15 @@
   ></div>
   <button class="scroll-btn right" onclick="scrollForecast(1)">&#9654;</button>
 </div>
+  <h4>📅 Next 24 Hours AI Forecast Prediction</h4>
+<div class="ai-forecast-wrapper">
+  <button class="ai-scroll-btn left" onclick="aiScrollForecast(-1)">&#9664;</button>
+  <div
+    id="ai-forecast-prediction"
+    class="ai-forecast-container"
+    aria-label="Hourly forecast"
+  ></div>
+  <button class="ai-scroll-btn right" onclick="aiScrollForecast(1)">&#9654;</button>
 
       <canvas
         id="tempChart"
@@ -458,6 +471,24 @@
         aria-label="Temperature chart"
         role="img"
       ></canvas>
+
+    <div id="ai-features" style="margin-top:20px; width:100%;">
+        <h3>🤖 AI Insights</h3>
+        <div id="ai-temp">AI Predicted Temp: --</div>
+        <div id="ai-recommendation">Recommendation: --</div>
+        <div id="ai-comfort">Comfort Index: --</div>
+        <div id="ai-mood">Mood Today: --</div>
+        <div id="ai-anomaly">Anomaly: --</div>
+      </div>
+
+      <div id="chatbot" style="margin-top:20px; width:100%;">
+        <h3>💬 Chat with AI</h3>
+        <div id="chat-messages" style="height:150px; overflow-y:auto; background:rgba(255,255,255,0.05); padding:10px; border-radius:10px; margin-bottom:10px;"></div>
+        <input id="chat-input" type="text" placeholder="Ask me anything about weather..." style="width:80%; padding:8px; border-radius:8px; border:none;" />
+        <button onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+
     </div>
   </div>
         <script type="module">
@@ -485,9 +516,17 @@
 </script>
 
   <script>
+    let unit = 'metric';
+
 
     function scrollForecast(direction) {
   const container = document.getElementById("forecast");
+  const cardWidth = container.querySelector(".forecast-card")?.offsetWidth || 150;
+  const scrollAmount = direction * (cardWidth + 12) * 2; // scroll 2 cards at a time
+  container.scrollBy({ left: scrollAmount, behavior: "smooth" });
+}
+    function aiScrollForecast(direction) {
+  const container = document.getElementById("ai-forecast-prediction");
   const cardWidth = container.querySelector(".forecast-card")?.offsetWidth || 150;
   const scrollAmount = direction * (cardWidth + 12) * 2; // scroll 2 cards at a time
   container.scrollBy({ left: scrollAmount, behavior: "smooth" });
@@ -522,6 +561,7 @@
     const weatherTips = document.getElementById("weather-tips");
     const tempChartCtx = document.getElementById("tempChart").getContext("2d");
     const forecastContainer = document.getElementById("forecast");
+    const aiForecastContainer = document.getElementById("ai-forecast-prediction");
     const greeting = document.getElementById("greeting");
 
     let tempUnit = "metric"; // "metric" for °C, "imperial" for °F
@@ -595,6 +635,19 @@
         forecastContainer.appendChild(card);
       }
     }
+    function showAIForecastLoading() {
+      aiForecastContainer.innerHTML = "";
+      for (let i = 0; i < 8; i++) {
+        const card = document.createElement("div");
+        card.classList.add("forecast-card");
+        card.innerHTML = `
+          <div class="skeleton" style="height: 20px; margin-bottom: 10px;"></div>
+          <div class="skeleton" style="height: 50px; margin-bottom: 10px;"></div>
+          <div class="skeleton" style="height: 20px;"></div>
+        `;
+        aiForecastContainer.appendChild(card);
+      }
+    }
     function updateWeatherEffects(weatherMain) {
   switch (weatherMain) {
     case 'Rain':
@@ -629,10 +682,11 @@
       detailedInfo.innerHTML = "";
       weatherTips.innerHTML = "";
       showForecastLoading();
+      showAIForecastLoading();
 
       try {
         const res = await fetch(
-          `/weather?city=${encodeURIComponent(city)}&units=${tempUnit}&_=${Date.now()}`
+          `/weather_new?city=${encodeURIComponent(city)}&units=${tempUnit}&_=${Date.now()}`
         );
 
         if (!res.ok) throw new Error(`City not found or API error`);
@@ -696,11 +750,45 @@
         getForecast(city);
                 updateWeatherEffects(weatherMain)
 
+        // AI Features
+        document.getElementById('ai-temp').innerText = `AI Predicted Temp: ${data.predicted_temp}°`;
+        document.getElementById('ai-recommendation').innerText = `Recommendation: ${data.ai_recommendation}`;
+        document.getElementById('ai-comfort').innerText = `Comfort Index: ${data.comfort_index}`;
+        document.getElementById('ai-mood').innerText = `Mood Today: ${data.weather_mood}`;
+        document.getElementById('ai-anomaly').innerText = `Anomaly: ${data.anomaly || 'Normal'}`;
+
+<!--        // Forecast-->
+<!--        const forecastRes = await fetch(`/forecast?city=${city}&units=${unit}`);-->
+<!--        const forecastData = await forecastRes.json();-->
+<!--        const container = document.getElementById('forecast');-->
+<!--        container.innerHTML = '';-->
+<!--        forecastData.forecast.forEach(f=>{-->
+<!--          const card = document.createElement('div');-->
+<!--          card.className='forecast-card';-->
+<!--          card.innerHTML = `-->
+<!--            ${new Date(f.dt*1000).getHours()}:00<br>-->
+<!--            ${f.main.temp}°<br>-->
+<!--            ${f.weather[0].main}-->
+<!--          `;-->
+<!--          container.appendChild(card);-->
+<!--        });-->
+
+<!--        // Chart-->
+<!--        const labels = forecastData.forecast.map(f=>new Date(f.dt*1000).getHours()+':00');-->
+<!--        const temps = forecastData.forecast.map(f=>f.main.temp);-->
+<!--        if(tempChart) tempChart.destroy();-->
+<!--        const ctx = document.getElementById('tempChart').getContext('2d');-->
+<!--        tempChart = new Chart(ctx,{-->
+<!--          type:'line',-->
+<!--          data:{ labels: labels, datasets:[{ label:'Temperature', data:temps, borderColor:'cyan', tension:0.4 }] },-->
+<!--          options:{ responsive:true, maintainAspectRatio:false }-->
+<!--        });-->
       } catch (error) {
         result.innerHTML = `<p class="error">⚠️ ${error.message}</p>`;
         detailedInfo.innerHTML = "";
         weatherTips.innerHTML = "";
         forecastContainer.innerHTML = "";
+        aiForecastContainer.innerHTML = "";
         if (tempChart) {
           tempChart.destroy();
           tempChart = null;
@@ -713,126 +801,124 @@
     let chartInstance = null;  // keep chart instance global for cleanup
 
     async function getForecast(city) {
-      const forecastContainer = document.getElementById('forecast');
-      const chartCanvas = document.getElementById('tempChart');
-      const ctx = chartCanvas.getContext('2d');
+  const forecastContainer = document.getElementById('forecast');
+  const aiForecastContainer = document.getElementById('ai-forecast-prediction');
+  const chartCanvas = document.getElementById('tempChart');
+  const ctx = chartCanvas.getContext('2d');
 
-      // Show skeleton cards while loading
-      forecastContainer.innerHTML = Array(6).fill(`<div class="forecast-card skeleton" style="height: 100px;"></div>`).join('');
+  forecastContainer.innerHTML = Array(6).fill(`<div class="forecast-card skeleton" style="height: 100px;"></div>`).join('');
+  aiForecastContainer.innerHTML = Array(6).fill(`<div class="forecast-card skeleton" style="height: 100px;"></div>`).join('');
 
-      try {
-        const res = await fetch(`/forecast?city=${encodeURIComponent(city)}&_=${Date.now()}`);
-        const data = await res.json();
+  try {
+    const res = await fetch(`/forecast?city=${encodeURIComponent(city)}&_=${Date.now()}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error || "Forecast fetch error");
 
-        if (data.error) {
-          forecastContainer.innerHTML = `<p class="error">❌ ${data.error}: ${data.details}</p>`;
-          clearErrorLater();
-          return;
-        }
+    const forecastData = data.forecast || [];
+    const predictedTemps = data.predicted_temps || [];
 
-        // Assuming forecast data is inside data.forecast (like the first snippet)
-        const forecastData = data.forecast || data;  // fallback if just array
+    forecastContainer.innerHTML = '';
+    aiForecastContainer.innerHTML = '';
+    const labels = [];
+    const temps = [];
+    const aiTemps = [];
 
-        const now = new Date();
-        forecastContainer.innerHTML = '';
-        const labels = [];
-        const temps = [];
+    const isCelsius = tempUnit === "metric";
+    const cToF = c => (c * 9/5 + 32).toFixed(1);
+    const formatTemp = t => isCelsius ? t.toFixed(1) : cToF(t);
 
-        // Helper functions for unit conversion and formatting
-        const isCelsius = true;  // set according to your app logic
-        const cToF = c => (c * 9/5 + 32).toFixed(1);
-        const formatTemp = t => isCelsius ? `${t.toFixed(1)}°C` : `${cToF(t)}°F`;
+    forecastData.forEach(item => {
+      const date = new Date(item.dt * 1000);
+      const timeLabel = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      labels.push(timeLabel);
+      temps.push(isCelsius ? item.main.temp : parseFloat(cToF(item.main.temp)));
 
-        forecastData.forEach(item => {
-          const date = new Date(item.dt * 1000);
-          let timeLabel = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          if (date.getDate() !== now.getDate()) {
-            timeLabel = date.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + timeLabel;
-          }
+      const iconUrl = `https://openweathermap.org/img/wn/${item.weather[0].icon}@2x.png`;
+      forecastContainer.innerHTML += `
+        <div class="forecast-card" title="${timeLabel}">
+          <p style="font-weight: 600;">${timeLabel}</p>
+          <img src="${iconUrl}" alt="${item.weather[0].main}" />
+          <p style="font-weight: 700; font-size: 16px;">${formatTemp(item.main.temp)}</p>
+          <p>${item.weather[0].main}</p>
+        </div>
+      `;
+    });
 
-          labels.push(timeLabel);
-          temps.push(isCelsius ? item.main.temp : parseFloat(cToF(item.main.temp)));
+    predictedTemps.forEach((temp, idx) => {
+      const date = new Date(Date.now() + idx * 3600 * 1000); // hourly
+      const timeLabel = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      aiTemps.push(isCelsius ? temp : parseFloat(cToF(temp)));
 
-          const iconUrl = `https://openweathermap.org/img/wn/${item.weather[0].icon}@2x.png`;
-          const weatherMain = item.weather[0].main;
+      aiForecastContainer.innerHTML += `
+        <div class="forecast-card" title="${timeLabel}">
+          <p style="font-weight: 600;">${timeLabel}</p>
+          <p style="font-weight: 700; font-size: 16px;">${formatTemp(temp)}</p>
+          <p>Predicted</p>
+        </div>
+      `;
+    });
 
-          forecastContainer.innerHTML += `
-            <div class="forecast-card" title="${timeLabel}">
-              <p style="font-weight: 600;">${timeLabel}</p>
-              <img src="${iconUrl}" alt="${weatherMain}" />
-              <p style="font-weight: 700; font-size: 16px;">${formatTemp(item.main.temp)}</p>
-              <p>${weatherMain}</p>
-            </div>
-          `;
-        });
+    // Destroy old chart if exists
+    if (chartInstance) chartInstance.destroy();
 
-        // Destroy old chart if exists
-        if (chartInstance) chartInstance.destroy();
-
-        let gradientShift = 0;
-        const createGradient = () => {
-          const gradient = ctx.createLinearGradient(0, 0, 0, chartCanvas.height);
-          gradient.addColorStop(0, `rgba(0, 242, 254, ${0.5 + 0.3 * Math.sin(gradientShift * Math.PI * 2)})`);
-          gradient.addColorStop(1, `rgba(0, 0, 255, ${0.1 + 0.1 * Math.cos(gradientShift * Math.PI * 2)})`);
-          return gradient;
-        };
-
-        chartInstance = new Chart(chartCanvas, {
-          type: 'line',
-          data: {
-            labels,
-            datasets: [{
-              label: '🌡️ Temp (°C)',
-              data: temps,
-              backgroundColor: createGradient(),
-              borderColor: '#00f2fe',
-              borderWidth: 2,
-              fill: true,
-              tension: 0.4,
-              pointRadius: 3,
-              pointBackgroundColor: '#00f2fe'
-            }]
+    chartInstance = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: '🌡️ Actual Temp',
+            data: temps,
+            borderColor: '#00f2fe',
+            backgroundColor: 'rgba(0, 242, 254, 0.2)',
+            fill: true,
+            tension: 0.4,
+            pointRadius: 3,
+            pointBackgroundColor: '#00f2fe'
           },
-          options: {
-            animation: { duration: 1500, easing: 'easeOutQuart' },
-            responsive: true,
-            plugins: {
-              legend: { display: true },
-              tooltip: {
-                enabled: true,
-                mode: 'index',
-                intersect: false,
-                animation: { duration: 300, easing: 'easeOutQuad' }
-              }
-            },
-            scales: {
-              y: { beginAtZero: false, title: { display: true, text: 'Temperature (°C)' } },
-              x: { title: { display: true, text: 'Time' } }
-            }
+          {
+            label: '🤖 Predicted Temp',
+            data: aiTemps,
+            borderColor: '#ff8c00',
+            backgroundColor: 'rgba(255, 140, 0, 0.2)',
+            fill: true,
+            tension: 0.4,
+            pointRadius: 3,
+            pointBackgroundColor: '#ff8c00'
           }
-        });
-
-        function animateGradient() {
-          gradientShift += 0.005;
-          if (gradientShift > 1) gradientShift = 0;
-          chartInstance.data.datasets[0].backgroundColor = createGradient();
-          chartInstance.update('none');
-          requestAnimationFrame(animateGradient);
+        ]
+      },
+      options: {
+        responsive: true,
+        animation: { duration: 1500, easing: 'easeOutQuart' },
+        plugins: {
+          legend: { display: true },
+          tooltip: { mode: 'index', intersect: false }
+        },
+        scales: {
+          y: { beginAtZero: false, title: { display: true, text: `Temperature (${tempUnitSymbol})` } },
+          x: { title: { display: true, text: 'Time' } }
         }
-        animateGradient();
-
-      } catch (err) {
-        console.error(err);
-        forecastContainer.innerHTML = `<p class="error">❌ Failed to fetch forecast data.</p>`;
-        clearErrorLater();
       }
-    }
+    });
+
+  } catch (err) {
+    console.error(err);
+    forecastContainer.innerHTML = `<p class="error">❌ Failed to fetch forecast data.</p>`;
+    aiForecastContainer.innerHTML = `<p class="error">❌ Failed to fetch forecast data.</p>`;
+    clearErrorLater();
+  }
+}
 
     function clearErrorLater() {
       setTimeout(() => {
         const forecastContainer = document.getElementById('forecast');
+        const aiForecastContainer = document.getElementById('ai-forecast-prediction');
         if (forecastContainer.querySelector('.error')) {
           forecastContainer.innerHTML = '';
+        }
+        if (aiForecastContainer.querySelector('.error')) {
+          aiForecastContainer.innerHTML = '';
         }
       }, 5000);
     }
@@ -848,6 +934,7 @@
       detailedInfo.innerHTML = "";
       weatherTips.innerHTML = "";
       forecastContainer.innerHTML = "";
+      aiForecastContainer.innerHTML = "";
       if (tempChart) {
         tempChart.destroy();
         tempChart = null;
