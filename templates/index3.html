@@ -180,18 +180,22 @@
       font-weight: 600;
     }
 
-    .forecast-container {
-      display: flex;
-      overflow-x: auto;
-      margin-top: 10px;
-      padding-bottom: 10px;
-      gap: 12px;
-      width: 100%;
-      justify-content: center;
-    }
+    .forecast-container,
+.ai-forecast-container {
+  display: flex;
+  flex-direction: row;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  margin-top: 10px;
+  padding-bottom: 10px;
+  gap: 12px;
+  flex: 1;
+  max-width: 100%;
+}
 
     .forecast-card {
       min-width: 110px;
+        max-width: 140px; /* prevents expansion */
       background: rgba(255, 255, 255, 0.12);
       border-radius: 12px;
       padding: 10px;
@@ -201,6 +205,8 @@
       color: white;
       font-size: 14px;
       user-select: none;
+        overflow: hidden; /* ensures no overflow */
+
     }
 
     .info-row {
@@ -254,9 +260,11 @@
 
 
 
-    .forecast-card img {
-      width: 50px;
-    }
+.ai-forecast-container img {
+  width: 60px;
+  height: 60px;
+}
+
 
     .skeleton {
       background: linear-gradient(90deg, #ccc 25%, #e0e0e0 50%, #ccc 75%);
@@ -313,12 +321,50 @@
       }
     }
 
-.forecast-wrapper,
-ai-forecast-wrapper {
+.forecast-wrapper {
   display: flex;
-  align-items: center;
+  align-items: center;      /* vertically center buttons and cards */
+  justify-content: center;  /* center the whole row */
+  gap: 10px;                /* space between buttons and container */
   width: 100%;
-  position: relative;
+  overflow: hidden;
+  margin: 10px 0;
+}
+
+.ai-forecast-wrapper {
+  display: flex;
+  align-items: center;      /* vertically center buttons and cards */
+  justify-content: center;  /* center the whole row */
+  gap: 10px;                /* space between buttons and container */
+  width: 100%;
+  overflow: hidden;
+  margin: 10px 0;
+}
+
+.ai-scroll-btn {
+  background: rgba(255, 255, 255, 0.15);
+  border: none;
+  color: white;
+  font-size: 22px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.ai-scroll-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.ai-forecast-container {
+  display: flex;
+  flex-direction: row;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  gap: 10px;
+  flex: 1;
+  padding: 8px;
+  max-width: 100%;
 }
 
 .ai-scroll-btn,scroll-btn {
@@ -344,16 +390,15 @@ ai-forecast-wrapper {
 .ai-scroll-btn.right,scroll-btn.right {
   margin-left: 5px;
 }
-.forecast-container,
-.ai-forecast-container {
-  display: flex;
+.forecast-container {
+ display: flex;
   flex-direction: row;
   overflow-x: auto;
   scroll-behavior: smooth;
-  margin-top: 10px;
-  padding-bottom: 10px;
-  gap: 12px;
+  gap: 10px;
   flex: 1;
+  padding: 8px;
+  max-width: 100%;
 }
 
 .weather-overlay {
@@ -447,24 +492,16 @@ ai-forecast-wrapper {
       <h3>📅 Next 24 Hours Forecast</h3>
 <div class="forecast-wrapper">
   <button class="scroll-btn left" onclick="scrollForecast(-1)">&#9664;</button>
-  <div
-    id="forecast"
-    class="forecast-container"
-    aria-label="Hourly forecast"
-  ></div>
+  <div id="forecast" class="forecast-container" aria-label="Hourly forecast"></div>
   <button class="scroll-btn right" onclick="scrollForecast(1)">&#9654;</button>
 </div>
-  <h4>📅 Next 24 Hours AI Forecast Prediction</h4>
+<h4>📅 Next 24 Hours AI Forecast Prediction</h4>
 <div class="ai-forecast-wrapper">
   <button class="ai-scroll-btn left" onclick="aiScrollForecast(-1)">&#9664;</button>
-  <div
-    id="ai-forecast-prediction"
-    class="ai-forecast-container"
-    aria-label="Hourly forecast"
-  ></div>
+  <div id="ai-forecast-prediction" class="ai-forecast-container" aria-label="Hourly forecast"></div>
   <button class="ai-scroll-btn right" onclick="aiScrollForecast(1)">&#9654;</button>
-
-      <canvas
+</div>
+   <canvas
         id="tempChart"
         width="400"
         height="220"
@@ -525,10 +562,11 @@ ai-forecast-wrapper {
   const scrollAmount = direction * (cardWidth + 12) * 2; // scroll 2 cards at a time
   container.scrollBy({ left: scrollAmount, behavior: "smooth" });
 }
-    function aiScrollForecast(direction) {
+function aiScrollForecast(direction) {
   const container = document.getElementById("ai-forecast-prediction");
   const cardWidth = container.querySelector(".forecast-card")?.offsetWidth || 150;
-  const scrollAmount = direction * (cardWidth + 12) * 2; // scroll 2 cards at a time
+  const gap = 12; // match your CSS gap
+  const scrollAmount = direction * (cardWidth + gap); // scroll 1 card
   container.scrollBy({ left: scrollAmount, behavior: "smooth" });
 }
 
@@ -756,33 +794,6 @@ ai-forecast-wrapper {
         document.getElementById('ai-comfort').innerText = `Comfort Index: ${data.comfort_index}`;
         document.getElementById('ai-mood').innerText = `Mood Today: ${data.weather_mood}`;
         document.getElementById('ai-anomaly').innerText = `Anomaly: ${data.anomaly || 'Normal'}`;
-
-<!--        // Forecast-->
-<!--        const forecastRes = await fetch(`/forecast?city=${city}&units=${unit}`);-->
-<!--        const forecastData = await forecastRes.json();-->
-<!--        const container = document.getElementById('forecast');-->
-<!--        container.innerHTML = '';-->
-<!--        forecastData.forecast.forEach(f=>{-->
-<!--          const card = document.createElement('div');-->
-<!--          card.className='forecast-card';-->
-<!--          card.innerHTML = `-->
-<!--            ${new Date(f.dt*1000).getHours()}:00<br>-->
-<!--            ${f.main.temp}°<br>-->
-<!--            ${f.weather[0].main}-->
-<!--          `;-->
-<!--          container.appendChild(card);-->
-<!--        });-->
-
-<!--        // Chart-->
-<!--        const labels = forecastData.forecast.map(f=>new Date(f.dt*1000).getHours()+':00');-->
-<!--        const temps = forecastData.forecast.map(f=>f.main.temp);-->
-<!--        if(tempChart) tempChart.destroy();-->
-<!--        const ctx = document.getElementById('tempChart').getContext('2d');-->
-<!--        tempChart = new Chart(ctx,{-->
-<!--          type:'line',-->
-<!--          data:{ labels: labels, datasets:[{ label:'Temperature', data:temps, borderColor:'cyan', tension:0.4 }] },-->
-<!--          options:{ responsive:true, maintainAspectRatio:false }-->
-<!--        });-->
       } catch (error) {
         result.innerHTML = `<p class="error">⚠️ ${error.message}</p>`;
         detailedInfo.innerHTML = "";
