@@ -709,6 +709,44 @@ function aiScrollForecast(direction) {
   }
 }
 
+async function sendMessage() {
+  const input = document.getElementById("chat-input");
+  const chatMessages = document.getElementById("chat-messages");
+  const message = input.value.trim();
+  if (!message) return;
+
+  // Show user message
+  const userMsg = document.createElement("div");
+  userMsg.style.textAlign = "right";
+  userMsg.style.marginBottom = "5px";
+  userMsg.textContent = `🧑 ${message}`;
+  chatMessages.appendChild(userMsg);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  input.value = "";
+
+  // Show placeholder while waiting for API
+  const aiMsg = document.createElement("div");
+  aiMsg.style.textAlign = "left";
+  aiMsg.style.marginBottom = "5px";
+  aiMsg.textContent = "🤖 Thinking...";
+  chatMessages.appendChild(aiMsg);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+
+  try {
+    const response = await fetch(`/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ city:cityInput.value,query: message })
+    });
+    if (!response.ok) throw new Error("API error");
+
+    const data = await response.json();
+    aiMsg.textContent = `🤖 ${data.reply}`; // Replace with actual field from your backend
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  } catch (err) {
+    aiMsg.textContent = `⚠️ Failed to get response: ${err.message}`;
+  }
+}
 
     async function getWeather() {
       const city = cityInput.value.trim();
@@ -811,22 +849,22 @@ function aiScrollForecast(direction) {
 
     let chartInstance = null;  // keep chart instance global for cleanup
 
-    async function getForecast(city) {
+async function getForecast(city) {
   const forecastContainer = document.getElementById('forecast');
   const aiForecastContainer = document.getElementById('ai-forecast-prediction');
   const chartCanvas = document.getElementById('tempChart');
   const ctx = chartCanvas.getContext('2d');
 
+  // Show skeleton loaders
   forecastContainer.innerHTML = Array(6).fill(`<div class="forecast-card skeleton" style="height: 100px;"></div>`).join('');
   aiForecastContainer.innerHTML = Array(6).fill(`<div class="forecast-card skeleton" style="height: 100px;"></div>`).join('');
 
   try {
     const res = await fetch(`/forecast?city=${encodeURIComponent(city)}&_=${Date.now()}`);
-    const data = await res.json();
-    if (data.error) throw new Error(data.error || "Forecast fetch error");
+    const temp = await res.json();
+    const data = temp.forecast_combined;
 
-    const forecastData = data.forecast || [];
-    const predictedTemps = data.predicted_temps || [];
+    if (!data || data.length === 0) throw new Error("Forecast fetch error or no data");
 
     forecastContainer.innerHTML = '';
     aiForecastContainer.innerHTML = '';
@@ -838,32 +876,28 @@ function aiScrollForecast(direction) {
     const cToF = c => (c * 9/5 + 32).toFixed(1);
     const formatTemp = t => isCelsius ? t.toFixed(1) : cToF(t);
 
-    forecastData.forEach(item => {
-      const date = new Date(item.dt * 1000);
+    data.forEach(item => {
+      const date = new Date(item.time);
       const timeLabel = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       labels.push(timeLabel);
-      temps.push(isCelsius ? item.main.temp : parseFloat(cToF(item.main.temp)));
+      temps.push(isCelsius ? item.forecast_temp : parseFloat(cToF(item.forecast_temp)));
+      aiTemps.push(isCelsius ? item.predicted_temp : parseFloat(cToF(item.predicted_temp)));
 
-      const iconUrl = `https://openweathermap.org/img/wn/${item.weather[0].icon}@2x.png`;
+      // Actual forecast card
       forecastContainer.innerHTML += `
         <div class="forecast-card" title="${timeLabel}">
           <p style="font-weight: 600;">${timeLabel}</p>
-          <img src="${iconUrl}" alt="${item.weather[0].main}" />
-          <p style="font-weight: 700; font-size: 16px;">${formatTemp(item.main.temp)}</p>
-          <p>${item.weather[0].main}</p>
+          <img src="https://openweathermap.org/img/wn/${item.icon}@2x.png" alt="${item.weather_description}" />
+          <p style="font-weight: 700; font-size: 16px;">${formatTemp(item.forecast_temp)}</p>
+          <p>${item.weather_description}</p>
         </div>
       `;
-    });
 
-    predictedTemps.forEach((temp, idx) => {
-      const date = new Date(Date.now() + idx * 3600 * 1000); // hourly
-      const timeLabel = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      aiTemps.push(isCelsius ? temp : parseFloat(cToF(temp)));
-
+      // Predicted temp card
       aiForecastContainer.innerHTML += `
         <div class="forecast-card" title="${timeLabel}">
           <p style="font-weight: 600;">${timeLabel}</p>
-          <p style="font-weight: 700; font-size: 16px;">${formatTemp(temp)}</p>
+          <p style="font-weight: 700; font-size: 16px;">${formatTemp(item.predicted_temp)}</p>
           <p>Predicted</p>
         </div>
       `;
@@ -920,6 +954,7 @@ function aiScrollForecast(direction) {
     clearErrorLater();
   }
 }
+
 
     function clearErrorLater() {
       setTimeout(() => {

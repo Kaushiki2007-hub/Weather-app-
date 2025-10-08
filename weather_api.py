@@ -1,15 +1,33 @@
+import base64
+import os
 import random
-from sqlite3.dbapi2 import Date
 
-import numpy as np
 from flask import Flask, request, jsonify, render_template
 import requests
-from datetime import datetime
-import pytz
+import matplotlib
+matplotlib.use('Agg')  # Non-GUI backend
+import matplotlib.pyplot as plt
+
 from sklearn.linear_model import LinearRegression
 import sqlite3
+from pmdarima import auto_arima
+from sklearn.metrics import mean_absolute_error, mean_squared_error
 
 from sklearn.preprocessing import PolynomialFeatures
+from datetime import datetime, timedelta
+import numpy as np
+import pandas as pd
+from statsmodels.tsa.arima.model import ARIMA
+
+# Load once at app startup
+from gpt4all import GPT4All
+import os
+
+model_path = os.path.abspath("./models/Llama-3.2-1B-Instruct-Q4_K_M.gguf")
+
+model = GPT4All(model_name=model_path, allow_download=False)
+
+
 
 app = Flask(__name__)
 
@@ -170,6 +188,7 @@ def weather():
 
     return jsonify(result)
 
+
 @app.route('/forecast', methods=['GET'])
 def forecast():
     city = request.args.get('city')
@@ -178,58 +197,159 @@ def forecast():
     if not city:
         return jsonify({'error': 'City not provided'}), 400
 
+    # Fetch forecast from OpenWeather
     url = "https://api.openweathermap.org/data/2.5/forecast"
     params = {
         'q': city,
         'appid': OPENWEATHER_API_KEY,
         'units': units
     }
-
     res = requests.get(url, params=params)
     data = res.json()
 
     if res.status_code != 200 or 'list' not in data:
         return jsonify({'error': 'Failed to fetch forecast', 'details': data.get('message', 'Unknown error')}), 400
-    # next 8 entries (next 24 hours)
-    next_forecast = data['list'][:8]
 
-    # predicted future temps using your AI
-    future_preds = predict_future_temps(next_forecast)
+    forecast_list = data['list'][:8]  # next 24 hours (8 intervals)
+    predicted_temps = predict_future_temps(forecast_list, steps=8, city=city, units=units)
 
-    print(future_preds)
+    # Extract numeric values
+    actuals = [f['main']['temp'] for f in forecast_list]
+    predicted = [p['temp'] for p in predicted_temps]
+    # Save chart and provide base64 for frontend embedding
+    chart_path, chart_base64 = save_forecast_plot(predicted_temps, city)
+    print("Forecast chart saved to:", chart_path)
 
-    # Return only next 8 entries (next 24 hours, since 3-hour intervals)
+    accuracy = prediction_accuracy(actuals, predicted)
+    print("Prediction Accuracy:", accuracy)
+
+    # Combine forecast + predicted temps for response
+    combined = []
+    for f, p in zip(forecast_list, predicted_temps):
+        combined.append({
+            'time': p['time'],
+            'forecast_temp': f['main']['temp'],
+            'predicted_temp': p['temp'],
+            'lower_bound': p['lower'],
+            'upper_bound': p['upper'],
+            'weather_description': f['weather'][0]['description'],
+            'icon': f['weather'][0]['icon']
+        })
+
     return jsonify({
         'city': data['city']['name'],
-        'forecast': data['list'][:8],
-        'predicted_temps': future_preds  # <-- add this
-
+        'country': data['city']['country'],
+        'forecast_combined': combined,
+        'accuracy': accuracy,
+        'chart': chart_base64,
     })
 
 @app.route('/weather_new', methods=['GET'])
-def weather_New():
+def weather_new():
     city = request.args.get('city')
     units = request.args.get('units', 'metric')
 
     if not city:
         return jsonify({'error': 'Please provide a city'}), 400
 
+    # Fetch current weather
     result = fetch_weather(city, units)
     if 'error' in result:
         return jsonify(result), 400
 
-    # AI Enhancements
-    result['ai_recommendation'] = ai_recommendation(result)
-    result['comfort_index'] = comfort_index(result['temperature'], result['humidity'], result['wind_speed'])
-    result['predicted_temp'] = predict_temperature([result['temperature'] - 1, result['temperature'], result['temperature'] + 1])
-    result['weather_mood'] = weather_mood(result)
-    result['anomaly_detection'] = anomaly_detection(result['temperature'], [{'main': {'temp': result['temperature']}}])
+    # ----------------- AI ENHANCEMENTS ----------------- #
+    now_hour = datetime.now().hour
 
-    print(result)
+    # Enhanced AI Recommendation
+    recommendation = []
+
+    temp = result['temperature']
+    condition = result['weather'].lower()
+    humidity = result['humidity']
+    wind_speed = result['wind_speed']
+
+    # Time-of-day suggestions
+    if 6 <= now_hour <= 9:
+        recommendation.append("Morning is ideal for jogging 🏃‍♂️")
+    elif 17 <= now_hour <= 19:
+        recommendation.append("Evening is good for a walk 🚶‍♀️")
+
+    # Weather condition checks
+    if 'rain' in condition:
+        recommendation.append("Carry an umbrella ☔ and avoid outdoor plans.")
+    if temp > 32:
+        recommendation.append("It’s quite hot 🥵 — wear light clothes, stay hydrated 💧, and use sunscreen.")
+    if temp < 15:
+        recommendation.append("Bundle up! It’s chilly ❄️ — wear a jacket.")
+    if 15 <= temp <= 32 and 'rain' not in condition:
+        recommendation.append("Pleasant day 🌤️ — perfect for outdoor activities!")
+
+    if humidity > 80:
+        recommendation.append("High humidity — take it easy outdoors.")
+
+    result['ai_recommendation'] = " ".join(recommendation) if recommendation else "Enjoy your day!"
+
+    # Comfort Index with activity advice
+    if temp >= 27:
+        heat_index = -8.784695 + 1.61139411 * temp + 2.338549 * humidity - 0.14611605 * temp * humidity \
+                     - 0.01230809 * temp ** 2 - 0.01642482 * humidity ** 2 + 0.00221173 * temp ** 2 * humidity \
+                     + 0.00072546 * temp * humidity ** 2 - 0.00000358 * temp ** 2 * humidity ** 2
+        score = max(0, min(100, 100 - (heat_index - 24) * 2 - humidity * 0.1 - wind_speed * 0.5))
+    else:
+        score = max(0, min(100, 100 - abs(temp - 24) * 2 - humidity * 0.1 - wind_speed * 0.5))
+
+    if score > 80:
+        result['comfort_index'] = f"Comfort Level: 😊 Excellent ({round(score)}%) — Perfect for jogging, outdoor sports, or walking pets 🐕"
+    elif score > 60:
+        result['comfort_index'] = f"Comfort Level: 🙂 Good ({round(score)}%) — Good for commuting or light outdoor activity 🚶‍♀️"
+    elif score > 40:
+        result['comfort_index'] = f"Comfort Level: 😐 Moderate ({round(score)}%) — Better to stay indoors or take precautions 🏠"
+    else:
+        result['comfort_index'] = f"Comfort Level: 🥵 Uncomfortable ({round(score)}%) — Avoid outdoor activity ⚠️"
+
+    # Predicted Temperature (simple ML)
+    result['predicted_temp'] = predict_temperature([temp - 1, temp, temp + 1])
+
+    # Weather mood based on condition + time
+    if 'rain' in condition and now_hour < 12:
+        result['weather_mood'] = "Rainy morning vibes ☔🌧️"
+    elif 'clear' in condition and 16 <= now_hour <= 19:
+        result['weather_mood'] = "Beautiful sunset ahead 🌅"
+    elif 'cloud' in condition:
+        result['weather_mood'] = "Cloudy calm vibes ☁️"
+    else:
+        result['weather_mood'] = weather_mood(result)
+
+    # Anomaly Detection
+    result['anomaly_detection'] = anomaly_detection(temp, [{'main': {'temp': temp}}])
+
+    # Alerts
+    alerts = []
+    if temp > 35:
+        alerts.append("⚠️ High temperature today! Stay hydrated 🌞")
+    if temp < 5:
+        alerts.append("❄️ Freezing temperatures! Dress warmly 🧣")
+    if wind_speed > 15:
+        alerts.append("💨 Strong winds detected — be careful outdoors")
+    if 'rain' in condition or 'storm' in condition:
+        alerts.append("🌧️ Rain expected — carry umbrella or raincoat")
+
+    result['alerts'] = alerts
+
+    # Insight: Compare with historical average (simplified)
+    historical_avg = 26  # You can fetch real historical data
+    diff = round(temp - historical_avg, 1)
+    if diff > 2:
+        result['insight'] = "Today is hotter than usual 🌡️"
+    elif diff < -2:
+        result['insight'] = "Today is cooler than usual ❄️"
+    else:
+        result['insight'] = "Temperature is normal for this time of year 🌤️"
+
+    # Log search
     log_search(city, 'weather_new')
 
     return jsonify(result)
-
 @app.route('/chat', methods=['POST'])
 def chat():
     data = request.get_json()
@@ -240,40 +360,158 @@ def chat():
     if 'error' in weather:
         return jsonify(weather), 400
 
-    reply = ai_chat(query, weather)
+    with model.chat_session() as session:
+        prompt = f"""
+        You are a friendly weather assistant.
+        Current weather: {weather['temperature']}°C, {weather['weather_description']}.
+        Wind: {weather['wind_speed']} m/s, {weather['wind_direction']}.
+        User asks: {query}
+        Answer in a friendly, human-readable way and in short.
+        """
+        reply = session.generate(prompt, max_tokens=150)
+
+    print(reply)
     return jsonify({'reply': reply})
 
-def predict_future_temps(forecast_data):
-    temps = [f['main']['temp'] for f in forecast_data]
+def get_historical_weather(city, hours=72, units='metric'):
+    """Fetch past 'hours' of hourly weather using OpenWeather One Call API (requires lat/lon)."""
+    # First, get city coordinates
+    geo_url = "http://api.openweathermap.org/data/2.5/weather"
+    geo_res = requests.get(geo_url, params={'q': city, 'appid': OPENWEATHER_API_KEY})
+    geo_data = geo_res.json()
+    if geo_res.status_code != 200:
+        return []
+
+    lat, lon = geo_data['coord']['lat'], geo_data['coord']['lon']
+    historical_temps = []
+
+    # OpenWeather 'timemachine' API allows one day per call
+    for h in range(hours, 0, -24):
+        dt = int((datetime.utcnow() - timedelta(hours=h)).timestamp())
+        hist_url = f"https://api.openweathermap.org/data/2.5/onecall/timemachine"
+        params = {'lat': lat, 'lon': lon, 'dt': dt, 'appid': OPENWEATHER_API_KEY, 'units': units}
+        res = requests.get(hist_url, params=params)
+        data = res.json()
+        if 'hourly' in data:
+            for hr in data['hourly']:
+                historical_temps.append({'temp': hr['temp'], 'dt': datetime.fromtimestamp(hr['dt'])})
+    return historical_temps
+
+
+# --- Enhanced Temperature Prediction ---
+def predict_future_temps(forecast_data, city, steps=8, units='metric'):
+    historical = get_historical_weather(city, hours=72, units=units)
+    temps = [h['temp'] for h in historical]
+    times = [h['dt'] for h in historical]
+
+    for f in forecast_data:
+        temps.append(f['main']['temp'])
+        times.append(
+            datetime.strptime(f['dt_txt'], "%Y-%m-%d %H:%M:%S") if 'dt_txt' in f else datetime.fromtimestamp(f['dt']))
+
+    if len(temps) < 10:
+        # fallback
+        return [{'time': (datetime.now() + timedelta(hours=i * 3)).strftime("%Y-%m-%d %H:%M"),
+                 'temp': round(f['main']['temp'] + random.uniform(-2, 2), 2),
+                 'lower': None, 'upper': None} for i, f in enumerate(forecast_data[:steps])]
+
+    # Polynomial Regression
     X = np.arange(len(temps)).reshape(-1, 1)
     y = np.array(temps)
-    model = LinearRegression().fit(X, y)
-    future_days = np.arange(len(temps), len(temps)+7).reshape(-1, 1)
-    preds = model.predict(future_days)
-    return [round(float(p), 2) for p in preds]
+    poly = PolynomialFeatures(2)
+    X_poly = poly.fit_transform(X)
+    model = LinearRegression().fit(X_poly, y)
 
-def anomaly_detection(temp, forecast_data):
-    temps = [f['main']['temp'] for f in forecast_data]
+    # Residuals for confidence
+    y_pred = model.predict(X_poly)
+    residuals = y - y_pred
+    sigma = np.std(residuals)
+
+    future_X = poly.transform([[len(temps) + i] for i in range(steps)])
+    predicted = model.predict(future_X)
+
+    last_time = times[-1] if isinstance(times[-1], datetime) else datetime.fromtimestamp(times[-1])
+    future_times = [last_time + timedelta(hours=3 * (i + 1)) for i in range(steps)]
+
+    return [{
+        'time': ft.strftime("%Y-%m-%d %H:%M"),
+        'temp': round(float(p), 2),
+        'lower': round(float(p - 2 * sigma), 2),
+        'upper': round(float(p + 2 * sigma), 2)
+    } for ft, p in zip(future_times, predicted)]
+
+def prediction_accuracy(actuals, predicted):
+    mae = mean_absolute_error(actuals, predicted)
+    mse = mean_squared_error(actuals, predicted)  # squared=True by default
+    rmse = np.sqrt(mse)  # compute RMSE manually
+    mape = np.mean(np.abs((np.array(actuals) - np.array(predicted)) / np.array(actuals))) * 100
+    return {'MAE': mae, 'RMSE': rmse, 'MAPE': mape}
+
+# --- Advanced Anomaly Detection ---
+def anomaly_detection(current_temp, historical_data):
+    """
+    current_temp: float
+    historical_data: list of dicts, each with {'main': {'temp': float}}
+    """
+    # Extract temperatures safely
+    temps = []
+    for f in historical_data:
+        if isinstance(f, dict) and 'main' in f and 'temp' in f['main']:
+            temps.append(f['main']['temp'])
+        elif isinstance(f, (int, float)):
+            temps.append(f)
+        else:
+            continue  # skip invalid entries
+
+    if not temps:
+        return "🌤️ Normal Temperature Range"
+
     avg = np.mean(temps)
-    if temp > avg + 3:
+
+    if current_temp > avg + 3:
         return "⚠️ Unusually Hot Day"
-    elif temp < avg - 3:
+    elif current_temp < avg - 3:
         return "❄️ Unusually Cold Day"
     else:
         return "🌤️ Normal Temperature Range"
 
-def ai_chat(query, weather, mood='cheerful'):
-    q = query.lower()
-    if "rain" in q:
-        if "rain" in weather['weather_description']:
-            reply = "Absolutely 🌧️! Perfect day to sip chai and enjoy the drizzle!"
-        else:
-            reply = "Nope ☀️, clear skies today!"
-    else:
-        reply = "I'm not sure, but it’s a good day to smile 😄"
 
+# --- Enhanced AI Chatbot ---
+def ai_chat(query, weather, mood='cheerful', temp_advice=True):
+    """
+    Provide intelligent, mood-aware weather responses.
+    """
+    q = query.lower()
+    desc = weather.get('weather_description', '').lower()
+    temp = weather.get('main', {}).get('temp', None)
+
+    reply = "Hmm, let me think 🤔..."
+
+    # Weather-based responses
+    if "rain" in q:
+        if "rain" in desc or "drizzle" in desc:
+            reply = "Absolutely 🌧️! Perfect time to cozy up with a hot drink!"
+        else:
+            reply = "Nope ☀️, skies are clear today."
+    elif "temperature" in q or "hot" in q or "cold" in q:
+        if temp is not None:
+            anomaly = anomaly_detection(temp, weather.get('forecast_data', []))
+            reply = f"Current temp: {temp}°C. {anomaly}"
+        else:
+            reply = "I don't have the temp info right now 😅."
+
+    # Mood adaptation
     if mood == 'sarcastic':
-        reply = reply.replace("Perfect", "Apparently 'perfect'").replace("good day", "mediocre day")
+        reply = reply.replace("Perfect", "Apparently 'perfect'").replace("cozy up", "just survive").replace(
+            "Current temp", "So-called temp")
+
+    # Extra AI tip
+    if temp_advice and temp is not None:
+        if temp > 30:
+            reply += " 🌞 Stay hydrated!"
+        elif temp < 10:
+            reply += " 🧣 Bundle up!"
+
     return reply
 
 def log_search(city, query_type='weather'):
@@ -294,6 +532,44 @@ def weather_quote(weather):
         if key in weather['weather'].lower():
             return random.choice(val)
     return "Enjoy your day 🌍"
+
+def save_forecast_plot(predicted_temps, city_name):
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    import os
+    import base64
+    from io import BytesIO
+    from datetime import datetime
+
+    dates = [datetime.strptime(p['time'], "%Y-%m-%d %H:%M") for p in predicted_temps]
+    temps = [p['temp'] for p in predicted_temps]
+
+    lower = [p['lower'] if p['lower'] is not None else p['temp'] for p in predicted_temps]
+    upper = [p['upper'] if p['upper'] is not None else p['temp'] for p in predicted_temps]
+
+    plt.figure(figsize=(10,5))
+    plt.plot(dates, temps, marker='o', label='Predicted')
+    plt.fill_between(dates, lower, upper, color='lightblue', alpha=0.3, label='Confidence Interval')
+    plt.title(f'Forecast - {city_name}')
+    plt.xlabel('Time')
+    plt.ylabel('Temperature (°C)')
+    plt.legend()
+    plt.grid(True)
+
+    # Ensure folder
+    os.makedirs('charts', exist_ok=True)
+    path = f'charts/{city_name}_forecast.png'
+    plt.savefig(path, bbox_inches='tight')
+    plt.close()
+
+    # Optional base64 for UI
+    buffer = BytesIO()
+    plt.savefig(buffer, format='png')
+    buffer.seek(0)
+    img_base64 = base64.b64encode(buffer.read()).decode('utf-8')
+
+    return path, img_base64
 
 if __name__ == '__main__':
     app.config['JSONIFY_PRETTYPRINT_REGULAR'] = True
