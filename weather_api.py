@@ -363,15 +363,18 @@ def chat():
     with model.chat_session() as session:
         prompt = f"""
         You are a friendly weather assistant.
-        Current weather: {weather['temperature']}°C, {weather['weather_description']}.
-        Wind: {weather['wind_speed']} m/s, {weather['wind_direction']}.
+        Current weather Conditions:{weather} 
         User asks: {query}
-        Answer in a friendly, human-readable way and in short.
+        Answer in friendly, human-readable way with 1–2 sentences with only practical advice. Do not include reasoning steps or prompt.
         """
         reply = session.generate(prompt, max_tokens=150)
 
+    # Remove markdown headings like ## or ### from reply
+    cleaned_reply = reply.replace('##', '').replace('###', '').strip()
     print(reply)
-    return jsonify({'reply': reply})
+
+    print(cleaned_reply)
+    return jsonify({'reply': cleaned_reply})
 
 def get_historical_weather(city, hours=72, units='metric'):
     """Fetch past 'hours' of hourly weather using OpenWeather One Call API (requires lat/lon)."""
